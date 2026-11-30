@@ -26,8 +26,8 @@ class BenchmarkService {
 
       for (const ex of log.completedExercises) {
         if (ex.exerciseName.trim().toLowerCase() === cleanName) {
-          // Procura séries com o mesmo tipo
-          const matchingSets = ex.sets.filter(s => s.type === setType);
+          // Procura séries com o mesmo tipo e mesma modalidade (kg ou placas)
+          const matchingSets = ex.sets.filter(s => s.type === setType && (s.unit || 'kg') === unit);
           
           for (const s of matchingSets) {
             const entry = {

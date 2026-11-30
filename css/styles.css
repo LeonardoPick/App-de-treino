@@ -819,3 +819,45 @@ body.apple-body {
   .md\:grid-cols-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .md\:col-span-2 { grid-column: span 2 / span 2; }
 }
+
+.bg-white { background-color: #ffffff; }
+.text-black { color: #000000; }
+
+/* Seletor Horizontal de Exercícios (Live Workout) */
+.live-ex-scroll {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+.live-ex-scroll::-webkit-scrollbar {
+  display: none;
+}
+
+.live-ex-pill {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 14px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 500;
+  background-color: #1C1C1E;
+  color: #A1A1AA;
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  transition: all 0.15s ease;
+}
+.live-ex-pill:hover {
+  color: #FFFFFF;
+  background-color: #2C2C2E;
+}
+.live-ex-pill.completed {
+  background-color: rgba(48, 209, 88, 0.14);
+  color: #30D158;
+  border-color: rgba(48, 209, 88, 0.25);
+}
+.live-ex-pill.active {
+  background-color: #FFFFFF;
+  color: #000000;
+  font-weight: 600;
+  border-color: #FFFFFF;
+}

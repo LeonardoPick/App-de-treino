@@ -31,6 +31,7 @@ export class LiveWorkoutScreen {
     this.elapsedSeconds = 0;
     this.elapsedInterval = null;
     this.activeExerciseIndex = 0;
+    this.editingSetKey = null;
     this.timerUnsubscribe = null;
     this.timerState = null;
     this.wakeLock = null;
@@ -184,7 +185,7 @@ export class LiveWorkoutScreen {
 
     const currentEx = this.workoutState.exercises[this.activeExerciseIndex];
     const totalExercises = this.workoutState.exercises.length;
-    const activeSetIndex = currentEx.sets.findIndex(s => !s.completed && !s.skipped);
+    const activeSetIndex = this.getActiveSetIndex(currentEx);
 
     container.innerHTML = `
       <div class="screen-live-workout space-y-5 animate-fade-in pb-24">
@@ -223,7 +224,7 @@ export class LiveWorkoutScreen {
         </div>
 
         <!-- Seletor Horizontal de Exercícios -->
-        <div class="flex items-center gap-2 overflow-x-auto pb-1">
+        <div class="flex items-center gap-2 overflow-x-auto pb-1 live-ex-scroll">
           ${this.workoutState.exercises.map((ex, idx) => {
             const isCompleted = ex.sets.length > 0 && ex.sets.every(s => s.completed || s.skipped);
             const isCurrent = idx === this.activeExerciseIndex;
@@ -232,12 +233,12 @@ export class LiveWorkoutScreen {
               <button 
                 type="button" 
                 data-switch-exercise="${idx}"
-                class="flex-shrink-0 flex items-center gap-1.5 px-3.5 py-2 rounded-full text-xs font-medium transition-all ${
+                class="live-ex-pill ${
                   isCurrent 
-                    ? 'bg-white text-black font-semibold' 
+                    ? 'active' 
                     : isCompleted 
-                      ? 'bg-emerald-500/10 text-emerald-400' 
-                      : 'bg-zinc-900 text-zinc-400'
+                      ? 'completed' 
+                      : ''
                 }"
               >
                 ${isCompleted ? `<span>✓</span>` : `<span class="text-[11px] opacity-60">${idx + 1}.</span>`}
@@ -313,20 +314,30 @@ export class LiveWorkoutScreen {
       ? `${benchmarks.best.weight} ${benchmarks.best.unit} × ${benchmarks.best.reps}`
       : 'Sem recorde';
 
-    if (set.completed) {
+    if (set.completed && !isActive) {
       return `
-        <div class="apple-card p-3.5 flex items-center justify-between text-xs">
-          <div class="flex items-center gap-3">
-            <span class="w-6 h-6 rounded-full bg-emerald-500/10 text-emerald-400 flex items-center justify-center">
+        <div class="apple-card p-3.5 flex items-center justify-between gap-2 text-xs">
+          <div class="flex items-center gap-3 min-w-0">
+            <span class="w-6 h-6 rounded-full bg-emerald-500/10 text-emerald-400 flex items-center justify-center flex-shrink-0">
               ${icons.check}
             </span>
-            <div>
+            <div class="min-w-0">
               <span class="${badgeClass} text-[11px] px-2.5 py-0.5 rounded-full mr-2">${typeLabel}</span>
               <span class="font-semibold text-white text-sm">${set.weightOrPlates} ${set.unit}</span>
               <span class="text-zinc-400">× ${set.actualReps} reps</span>
             </div>
           </div>
-          <span class="text-[11px] text-zinc-500">Descanso: ${setRest}s</span>
+          <div class="flex items-center gap-2.5 flex-shrink-0">
+            <span class="text-[11px] text-zinc-500 hidden sm:inline">Descanso: ${setRest}s</span>
+            <button
+              type="button"
+              data-edit-completed-set="${setIdx}"
+              class="apple-link-btn text-xs px-2 py-1"
+              title="Corrigir carga ou repetições desta série"
+            >
+              Editar
+            </button>
+          </div>
         </div>
       `;
     }
@@ -448,11 +459,11 @@ export class LiveWorkoutScreen {
           <!-- Benchmarks Históricos Minimalistas -->
           <div class="apple-grouped-box p-3.5 grid grid-cols-2 gap-3 text-xs">
             <div class="border-r border-zinc-800 pr-2">
-              <span class="text-[11px] text-zinc-400 block">Último treino</span>
+              <span class="text-[11px] text-zinc-400 block">Último treino (${set.unit})</span>
               <span class="text-sm font-semibold text-white mt-0.5 block">${lastResultText}</span>
             </div>
             <div class="pl-2">
-              <span class="text-[11px] text-zinc-400 block">Melhor marca (PR)</span>
+              <span class="text-[11px] text-zinc-400 block">Melhor marca / PR (${set.unit})</span>
               <span class="text-sm font-semibold text-emerald-400 mt-0.5 block">${bestResultText}</span>
             </div>
           </div>
@@ -530,7 +541,7 @@ export class LiveWorkoutScreen {
             </div>
           </div>
 
-          <!-- Botões Concluir e Pular (Touch Target >= 48px) -->
+          <!-- Botões Concluir/Salvar e Pular/Cancelar (Touch Target >= 48px) -->
           <div class="flex items-center gap-2.5 pt-1">
             <button 
               type="button" 
@@ -538,15 +549,25 @@ export class LiveWorkoutScreen {
               class="btn-primary touch-target-48 flex-1 py-3.5 rounded-2xl text-sm font-semibold flex items-center justify-center gap-2"
             >
               ${icons.check}
-              <span>Concluir Série (${setRest}s descanso)</span>
+              <span>${set.completed ? 'Salvar Alteração' : `Concluir Série (${setRest}s descanso)`}</span>
             </button>
-            <button 
-              type="button" 
-              id="btn-skip-set" 
-              class="btn-secondary touch-target-48 px-4 py-3.5 rounded-2xl text-xs font-medium text-zinc-300"
-            >
-              Pular
-            </button>
+            ${set.completed ? `
+              <button 
+                type="button" 
+                id="btn-cancel-edit-set" 
+                class="btn-secondary touch-target-48 px-4 py-3.5 rounded-2xl text-xs font-medium text-zinc-300"
+              >
+                Cancelar
+              </button>
+            ` : `
+              <button 
+                type="button" 
+                id="btn-skip-set" 
+                class="btn-secondary touch-target-48 px-4 py-3.5 rounded-2xl text-xs font-medium text-zinc-300"
+              >
+                Pular
+              </button>
+            `}
           </div>
 
         </div>
@@ -618,9 +639,19 @@ export class LiveWorkoutScreen {
     }
   }
 
+  getActiveSetIndex(exercise) {
+    if (this.editingSetKey && this.editingSetKey.startsWith(`${this.activeExerciseIndex}-`)) {
+      const idx = parseInt(this.editingSetKey.split('-')[1], 10);
+      if (idx >= 0 && exercise.sets[idx]) {
+        return idx;
+      }
+    }
+    return exercise.sets.findIndex(s => !s.completed && !s.skipped);
+  }
+
   bindEvents(container) {
     const currentEx = this.workoutState.exercises[this.activeExerciseIndex];
-    const activeSetIndex = currentEx.sets.findIndex(s => !s.completed && !s.skipped);
+    const activeSetIndex = this.getActiveSetIndex(currentEx);
     const activeSet = activeSetIndex >= 0 ? currentEx.sets[activeSetIndex] : null;
 
     container.querySelector('#btn-sound-toggle')?.addEventListener('click', (e) => {
@@ -631,7 +662,17 @@ export class LiveWorkoutScreen {
     container.querySelectorAll('[data-switch-exercise]').forEach(btn => {
       btn.addEventListener('click', () => {
         this.activeExerciseIndex = parseInt(btn.getAttribute('data-switch-exercise'), 10);
+        this.editingSetKey = null;
         this.saveState();
+        this.render(container);
+      });
+    });
+
+    // Abrir edição de uma série já concluída
+    container.querySelectorAll('[data-edit-completed-set]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const sIdx = parseInt(btn.getAttribute('data-edit-completed-set'), 10);
+        this.editingSetKey = `${this.activeExerciseIndex}-${sIdx}`;
         this.render(container);
       });
     });
@@ -792,8 +833,9 @@ export class LiveWorkoutScreen {
         });
       });
 
-      // Concluir Série e Disparar o Descanso Específico da Série
+      // Concluir Série e Disparar o Descanso Específico da Série (ou salvar alteração de série já concluída)
       container.querySelector('#btn-complete-set')?.addEventListener('click', () => {
+        const wasEditingCompleted = activeSet.completed;
         let weightVal = parseFloat(weightInput.value);
         let repsVal = parseInt(repsInput.value, 10);
         const specificRest = parseInt(restInput?.value, 10) || activeSet.restTimeSeconds || DEFAULT_SET_REST_SECONDS[activeSet.type] || 90;
@@ -809,6 +851,13 @@ export class LiveWorkoutScreen {
         activeSet.actualReps = repsVal;
         activeSet.restTimeSeconds = specificRest;
         activeSet.completed = true;
+
+        if (wasEditingCompleted) {
+          this.editingSetKey = null;
+          this.saveState();
+          this.render(container);
+          return;
+        }
 
         const isPR = benchmarkService.isNewPersonalRecord(
           currentEx.name,
@@ -842,6 +891,11 @@ export class LiveWorkoutScreen {
         }
 
         this.saveState();
+        this.render(container);
+      });
+
+      container.querySelector('#btn-cancel-edit-set')?.addEventListener('click', () => {
+        this.editingSetKey = null;
         this.render(container);
       });
 
