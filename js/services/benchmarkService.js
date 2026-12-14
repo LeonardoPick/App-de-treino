@@ -94,11 +94,37 @@ class BenchmarkService {
   }
 
   /**
+   * Obtém todas as séries da última sessão registrada de um exercício na modalidade informada (kg ou placas)
+   */
+  getLastSessionSets(exerciseName, unit = 'kg') {
+    const logs = storageService.getWorkoutLogs();
+    const cleanName = exerciseName.trim().toLowerCase();
+
+    for (const log of logs) {
+      if (!log.completedExercises) continue;
+      for (const ex of log.completedExercises) {
+        if (ex.exerciseName.trim().toLowerCase() === cleanName && Array.isArray(ex.sets)) {
+          const matchingSets = ex.sets.filter(s => (s.unit || 'kg') === unit);
+          if (matchingSets.length > 0) {
+            return {
+              date: log.date,
+              sets: matchingSets
+            };
+          }
+        }
+      }
+    }
+
+    return null;
+  }
+
+  /**
    * Obtém a progressão cronológica completa de um exercício específico
    * @param {string} exerciseName 
-   * @returns {Array<{ date: string, routineName: string, sets: Array<{ type: string, weight: number, reps: number, unit: string }> }>}
+   * @param {string|null} [unitFilter=null] Filtro opcional ('kg' | 'placas')
+   * @returns {Array<{ date: string, routineName: string, sets: Array<{ type: string, weightOrPlates: number, reps: number, unit: string }> }>}
    */
-  getExerciseProgressionHistory(exerciseName) {
+  getExerciseProgressionHistory(exerciseName, unitFilter = null) {
     const logs = storageService.getWorkoutLogs();
     const cleanName = exerciseName.trim().toLowerCase();
     const progression = [];
@@ -109,16 +135,22 @@ class BenchmarkService {
     sortedLogs.forEach(log => {
       const match = log.completedExercises?.find(e => e.exerciseName.trim().toLowerCase() === cleanName);
       if (match && match.sets && match.sets.length > 0) {
+        const filteredSets = unitFilter
+          ? match.sets.filter(s => (s.unit || 'kg') === unitFilter)
+          : match.sets;
+
+        if (filteredSets.length === 0) return;
+
         // Encontra a melhor carga daquela sessão (geralmente Top Set ou melhor Work Set)
         let maxWeight = 0;
         let repsAtMax = 0;
-        let unit = 'kg';
+        let unit = unitFilter || filteredSets[0]?.unit || 'kg';
 
-        match.sets.forEach(s => {
-          if (s.weightOrPlates > maxWeight) {
+        filteredSets.forEach(s => {
+          if (s.weightOrPlates >= maxWeight) {
             maxWeight = s.weightOrPlates;
             repsAtMax = s.reps;
-            unit = s.unit;
+            unit = s.unit || unit;
           }
         });
 
@@ -128,7 +160,7 @@ class BenchmarkService {
           maxWeight,
           repsAtMax,
           unit,
-          sets: match.sets
+          sets: filteredSets
         });
       }
     });

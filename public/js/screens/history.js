@@ -13,6 +13,7 @@ export class HistoryScreen {
     this.app = app;
     this.activeTab = 'sessions';
     this.selectedExercise = null;
+    this.selectedUnit = 'kg';
     this.selectedLogDetail = null;
   }
 
@@ -133,11 +134,21 @@ export class HistoryScreen {
               </div>
 
               <div class="pt-2.5 border-t border-zinc-800 flex flex-wrap gap-1.5">
-                ${(log.completedExercises || []).map(ex => `
-                  <span class="text-[11px] px-2.5 py-0.5 rounded-full bg-zinc-950/80 text-zinc-300">
-                    ${ex.exerciseName} (${ex.sets.length})
-                  </span>
-                `).join('')}
+                ${(log.completedExercises || []).map(ex => {
+                  const sets = ex.sets || [];
+                  const topSet = [...sets].reverse().find(s => s.type === 'top');
+                  const workSets = sets.filter(s => s.type === 'work');
+                  const lastWork = workSets.length > 0 ? workSets[workSets.length - 1] : null;
+                  const highlights = [];
+                  if (lastWork) highlights.push(`Work ${lastWork.weightOrPlates}${lastWork.unit}`);
+                  if (topSet) highlights.push(`Top ${topSet.weightOrPlates}${topSet.unit}`);
+
+                  return `
+                    <span class="text-[11px] px-2.5 py-0.5 rounded-full bg-zinc-950/80 text-zinc-300">
+                      ${ex.exerciseName}${highlights.length > 0 ? ` • <strong class="text-white">${highlights.join(' / ')}</strong>` : ` (${sets.length})`}
+                    </span>
+                  `;
+                }).join('')}
               </div>
             </div>
           `;
@@ -229,14 +240,15 @@ export class HistoryScreen {
     }
 
     const currentEx = this.selectedExercise || exerciseNames[0];
-    const progression = benchmarkService.getExerciseProgressionHistory(currentEx);
+    const currentUnit = this.selectedUnit || 'kg';
+    const progression = benchmarkService.getExerciseProgressionHistory(currentEx, currentUnit);
 
     let prWeight = 0;
     let prReps = 0;
-    let prUnit = 'kg';
+    let prUnit = currentUnit;
 
     progression.forEach(item => {
-      if (item.maxWeight > prWeight) {
+      if (item.maxWeight > prWeight || (item.maxWeight === prWeight && item.repsAtMax > prReps)) {
         prWeight = item.maxWeight;
         prReps = item.repsAtMax;
         prUnit = item.unit;
@@ -246,8 +258,14 @@ export class HistoryScreen {
     return `
       <div class="space-y-4">
         
-        <div class="apple-card p-4 space-y-1.5">
-          <label class="text-xs font-medium text-zinc-400">Selecionar Exercício</label>
+        <div class="apple-card p-4 space-y-2.5">
+          <div class="flex items-center justify-between gap-2">
+            <label class="text-xs font-medium text-zinc-400">Selecionar Exercício</label>
+            <div class="flex items-center gap-1 bg-zinc-900 p-1 rounded-full border border-zinc-800">
+              <button type="button" data-history-unit="kg" class="px-3 py-0.5 rounded-full text-[11px] font-semibold ${currentUnit === 'kg' ? 'bg-white text-black' : 'text-zinc-400'}">kg</button>
+              <button type="button" data-history-unit="placas" class="px-3 py-0.5 rounded-full text-[11px] font-semibold ${currentUnit === 'placas' ? 'bg-white text-black' : 'text-zinc-400'}">placas</button>
+            </div>
+          </div>
           <select id="exercise-filter-select" class="input-dark w-full px-3.5 py-2.5 text-sm font-medium">
             ${exerciseNames.map(name => `
               <option value="${name}" ${name === currentEx ? 'selected' : ''}>${name}</option>
@@ -379,6 +397,13 @@ export class HistoryScreen {
           this.selectedLogDetail = found;
           this.render(container);
         }
+      });
+    });
+
+    container.querySelectorAll('[data-history-unit]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        this.selectedUnit = btn.getAttribute('data-history-unit');
+        this.render(container);
       });
     });
 

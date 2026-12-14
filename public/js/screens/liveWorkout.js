@@ -13,6 +13,7 @@ import { audioService } from '../services/audioService.js';
 import { icons } from '../components/icons.js';
 import {
   SET_TYPE_LABELS,
+  SET_TYPE_SHORT_LABELS,
   DEFAULT_SET_REST_SECONDS,
   DEFAULT_SET_TARGET_REPS,
   DEFAULT_CLUSTER_BLOCKS,
@@ -75,6 +76,7 @@ export class LiveWorkoutScreen {
         id: ex.id,
         name: ex.name,
         muscleGroup: ex.muscleGroup,
+        unit: sortedSets[0]?.unit || 'kg',
         restTimeSeconds: ex.restTimeSeconds || 90,
         sets: sortedSets.map(s => ({
           id: s.id || generateId('s'),
@@ -186,6 +188,11 @@ export class LiveWorkoutScreen {
     const currentEx = this.workoutState.exercises[this.activeExerciseIndex];
     const totalExercises = this.workoutState.exercises.length;
     const activeSetIndex = this.getActiveSetIndex(currentEx);
+    const exUnit = currentEx.unit || currentEx.sets[0]?.unit || 'kg';
+    const lastSession = benchmarkService.getLastSessionSets(currentEx.name, exUnit);
+    const lastSessionSets = lastSession ? lastSession.sets : [];
+    const mainSetsHighlight = lastSessionSets.filter(s => s.type === 'work' || s.type === 'top');
+    const otherSetsHighlight = lastSessionSets.filter(s => s.type !== 'work' && s.type !== 'top');
 
     container.innerHTML = `
       <div class="screen-live-workout space-y-5 animate-fade-in pb-24">
@@ -255,20 +262,64 @@ export class LiveWorkoutScreen {
 
         <!-- Card Principal do Exercício Atual -->
         <section class="apple-card p-5 space-y-4">
-          <div class="flex items-start justify-between gap-2">
+          <div class="flex items-start justify-between gap-2 flex-wrap">
             <div>
               <span class="text-xs font-medium text-purple-400">${currentEx.muscleGroup}</span>
               <h2 class="text-xl font-bold text-white tracking-tight mt-0.5">${currentEx.name}</h2>
             </div>
             
-            <button 
-              type="button" 
-              id="btn-reset-exercise" 
-              class="btn-secondary text-xs px-3 py-1.5 rounded-full text-zinc-400 flex items-center gap-1"
-              title="Reiniciar exercício"
-            >
-              ${icons.rotateCcw} Resetar
-            </button>
+            <div class="flex items-center gap-2">
+              <!-- Seletor de Modalidade do Exercício (kg ou placas) -->
+              <div class="flex items-center gap-1 bg-zinc-900 p-1 rounded-full border border-zinc-800" title="Modalidade de carga para todo o exercício">
+                <button 
+                  type="button" 
+                  data-ex-unit="kg" 
+                  class="px-3 py-1 rounded-full text-xs font-semibold transition-all ${exUnit === 'kg' ? 'bg-white text-black' : 'text-zinc-400'}"
+                >
+                  kg
+                </button>
+                <button 
+                  type="button" 
+                  data-ex-unit="placas" 
+                  class="px-3 py-1 rounded-full text-xs font-semibold transition-all ${exUnit === 'placas' ? 'bg-white text-black' : 'text-zinc-400'}"
+                >
+                  placas
+                </button>
+              </div>
+
+              <button 
+                type="button" 
+                id="btn-reset-exercise" 
+                class="btn-secondary text-xs px-3 py-1.5 rounded-full text-zinc-400 flex items-center gap-1"
+                title="Reiniciar exercício"
+              >
+                ${icons.rotateCcw} Resetar
+              </button>
+            </div>
+          </div>
+
+          <!-- Resumo de Cargas do Último Treino na Modalidade Selecionada (Foco em Work e Top Set) -->
+          <div class="p-3 rounded-2xl bg-zinc-950/70 border border-zinc-800/70 space-y-2">
+            <div class="flex items-center justify-between text-[11px]">
+              <span class="font-semibold text-zinc-300">Cargas do último treino (${exUnit})</span>
+              ${lastSession ? `<span class="text-zinc-500">${new Date(lastSession.date).toLocaleDateString('pt-BR')}</span>` : ''}
+            </div>
+            ${lastSessionSets.length === 0 ? `
+              <p class="text-[11px] text-zinc-500">Nenhum registro anterior em <strong>${exUnit}</strong>.</p>
+            ` : `
+              <div class="flex items-center gap-1.5 flex-wrap">
+                ${mainSetsHighlight.map(s => `
+                  <span class="badge-${s.type} text-[11px] px-2.5 py-0.5 rounded-full font-semibold">
+                    ${SET_TYPE_SHORT_LABELS[s.type] || s.type}: ${s.weightOrPlates} ${s.unit} × ${s.reps}
+                  </span>
+                `).join('')}
+                ${otherSetsHighlight.map(s => `
+                  <span class="badge-${s.type} text-[10px] px-2 py-0.5 rounded-full opacity-80">
+                    ${SET_TYPE_SHORT_LABELS[s.type] || s.type}: ${s.weightOrPlates} ${s.unit} × ${s.reps}
+                  </span>
+                `).join('')}
+              </div>
+            `}
           </div>
 
           <!-- Barra Rápida para Adicionar Mais Séries Durante o Treino -->
@@ -574,15 +625,21 @@ export class LiveWorkoutScreen {
       `;
     }
 
+    const isHighlightType = set.type === 'work' || set.type === 'top';
     return `
-      <div class="apple-card p-3.5 flex items-center justify-between text-xs">
-        <div class="flex items-center gap-3">
+      <div class="apple-card p-3.5 flex items-center justify-between gap-2 text-xs">
+        <div class="flex items-center gap-2.5 flex-wrap min-w-0">
           <span class="text-zinc-500 font-mono text-[11px]">#${setIdx + 1}</span>
           <span class="${badgeClass} text-[11px] px-2.5 py-0.5 rounded-full">${typeLabel}</span>
           <span class="text-zinc-400">${set.targetReps || 8} reps</span>
+          ${benchmarks.last ? `
+            <span class="${isHighlightType ? 'text-white font-semibold bg-zinc-800/90' : 'text-zinc-300 bg-zinc-900'} text-[11px] px-2 py-0.5 rounded-md">
+              Última: ${benchmarks.last.weight} ${benchmarks.last.unit} × ${benchmarks.last.reps}
+            </span>
+          ` : ''}
         </div>
-        <div class="flex items-center gap-3">
-          <span class="text-[11px] text-zinc-500">${setRest}s descanso</span>
+        <div class="flex items-center gap-3 flex-shrink-0">
+          <span class="text-[11px] text-zinc-500 hidden sm:inline">${setRest}s descanso</span>
           <button type="button" data-live-remove-set="${setIdx}" class="text-zinc-500 hover:text-red-400 p-1" title="Retirar série">✕</button>
         </div>
       </div>
@@ -677,12 +734,27 @@ export class LiveWorkoutScreen {
       });
     });
 
+    // Trocar modalidade (kg ou placas) no início do exercício para todas as séries pendentes
+    container.querySelectorAll('[data-ex-unit]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const newUnit = btn.getAttribute('data-ex-unit');
+        currentEx.unit = newUnit;
+        currentEx.sets.forEach(s => {
+          if (!s.completed) {
+            s.unit = newUnit;
+          }
+        });
+        this.saveState();
+        this.render(container);
+      });
+    });
+
     // Adicionar série de qualquer tipo durante o treino
     container.querySelectorAll('[data-live-add-set]').forEach(btn => {
       btn.addEventListener('click', () => {
         const type = btn.getAttribute('data-live-add-set');
         const defaultRest = currentEx.sets.find(s => s.type === type)?.restTimeSeconds || DEFAULT_SET_REST_SECONDS[type] || 90;
-        const defaultUnit = currentEx.sets[0]?.unit || 'kg';
+        const defaultUnit = currentEx.unit || currentEx.sets[0]?.unit || 'kg';
 
         currentEx.sets.push({
           id: generateId('s'),
@@ -732,7 +804,14 @@ export class LiveWorkoutScreen {
     if (activeSet) {
       container.querySelectorAll('.unit-toggle').forEach(btn => {
         btn.addEventListener('click', () => {
-          activeSet.unit = btn.getAttribute('data-unit');
+          const newUnit = btn.getAttribute('data-unit');
+          activeSet.unit = newUnit;
+          if (!activeSet.completed) {
+            currentEx.unit = newUnit;
+            currentEx.sets.forEach(s => {
+              if (!s.completed) s.unit = newUnit;
+            });
+          }
           this.saveState();
           this.render(container);
         });
